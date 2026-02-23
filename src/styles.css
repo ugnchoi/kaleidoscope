@@ -1,0 +1,40 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #02030a;
+}
+
+canvas {
+  display: block;
+}
+
+#status {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  max-width: 420px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(10, 14, 28, 0.72);
+  color: #d7e1ff;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+#status.active {
+  opacity: 1;
+  transform: translateY(0);
+}

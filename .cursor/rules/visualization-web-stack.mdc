@@ -1,0 +1,34 @@
+---
+description: Visualization-first web development standards and preferred stack
+alwaysApply: true
+---
+
+# Visualization Web Stack
+
+Prioritize solutions for interactive visual experiences on the web.
+
+## Primary Stack Priority
+- Use `Three.js` for browser 3D scenes, camera systems, and realtime interactions.
+- Use raw `WebGL` + GLSL shaders for custom GPU pipelines or effects beyond Three.js materials.
+- Use `p5.js` for rapid creative coding, algorithmic sketches, and 2D interaction prototypes.
+- Use `Processing` for standalone sketch exploration and visual algorithm validation.
+- Use `Python + OpenCV` for computer-vision preprocessing, tracking, and data pipelines.
+- Use `Unity Shader Graph/HLSL` for shader prototyping when effect logic may be ported to web shaders.
+
+## Decision Rules
+- Browser-first output: choose `Three.js` or `WebGL shader` before non-web runtimes.
+- Heavy image/video analysis: use `Python + OpenCV`, export compact data to web clients.
+- Fast idea iteration: prototype in `p5.js`/`Processing`, then port stable logic to production stack.
+- Novel materials/post-effects: prefer custom shader code (GLSL/HLSL) with clear uniforms and params.
+
+## Implementation Conventions
+- Separate concerns: simulation/data prep, render pipeline, and UI controls in distinct modules.
+- Prefer reusable shader chunks/functions over monolithic shader files.
+- Expose tunable params (uniforms/controls) for color, time, noise, distortion, and interaction response.
+- Optimize early for realtime: minimize draw calls, texture bandwidth, and per-frame CPU work.
+- Document coordinate spaces and unit assumptions when mixing CV output with 3D scenes.
+
+## Output Expectations
+- Default examples should include an animation loop, responsive resize handling, and cleanup/dispose paths.
+- For shader tasks, include both vertex and fragment responsibilities.
+- For CV-to-web flows, define data contract (JSON/binary shape) between Python and frontend.
