@@ -26,6 +26,8 @@ export class KaleidoscopePass {
       uBloomStrength: { value: 0.35 },
       uChromaticAberration: { value: 0.0015 },
       uSparkleIntensity: { value: 0.3 },
+      uSparkleThreshold: { value: 0.5 },
+      uEdgeColor: { value: new THREE.Color(0.97, 0.97, 0.97) },
       ...initialUniforms
     };
 

@@ -36,11 +36,11 @@ kaleidoscope.setSourceTexture(sourceManager.getCurrentTexture());
 
 const params = {
   sectors: kaleidoscope.uniforms.uSectors.value,
-  rotationSpeed: 0.2,
+  rotationSpeed: 0.03,
   zoom: kaleidoscope.uniforms.uZoom.value,
-  panX: 0,
-  panY: 0,
-  sourceType: "noise",
+  panX: -0.4,
+  panY: -0.25,
+  sourceType: "particles",
   radius: kaleidoscope.uniforms.uRadius.value,
   vignetteStrength: kaleidoscope.uniforms.uVignetteStrength.value,
   lensDistortion: kaleidoscope.uniforms.uLensDistortion.value,
@@ -50,8 +50,14 @@ const params = {
   bloomStrength: 0.34,
   chromaticAberration: 0.0008,
   sparkleIntensity: 0.18,
+  sparkleThreshold: kaleidoscope.uniforms.uSparkleThreshold.value,
   particleCount: 220,
-  particleColorPreset: "vibrant",
+  particleColorPreset: "seededEven",
+  particlePaletteMode: "even",
+  particleHueDistance: 30,
+  particlePaletteCount: 12,
+  particlePaletteSaturation: 0.82,
+  particlePaletteLightness: 0.56,
   particleSpread: 0.85,
   particleBeadMix: 0.4,
   particleDiamondMix: 0.35,
@@ -65,6 +71,13 @@ const params = {
   particleIor: 1.48,
   particleThickness: 2.0,
   particleRoughness: 0.06,
+  particleFacetSharpness: 0.62,
+  particleMicroRoughness: 0.14,
+  particleClearcoatBoost: 1.0,
+  particleScratchStrength: 0.12,
+  particleLocalProbeMix: 0.72,
+  particleProbeIntensity: 1.0,
+  particleProbeUpdateRate: 3,
   particleAmbientLight: 1.35,
   particleHemiLight: 2.15,
   particleKeyLight: 3.6,
@@ -88,6 +101,13 @@ sourceManager.setParticleControls({
   ior: params.particleIor,
   thickness: params.particleThickness,
   roughness: params.particleRoughness,
+  facetSharpness: params.particleFacetSharpness,
+  microRoughness: params.particleMicroRoughness,
+  clearcoatBoost: params.particleClearcoatBoost,
+  scratchStrength: params.particleScratchStrength,
+  localProbeMix: params.particleLocalProbeMix,
+  probeIntensity: params.particleProbeIntensity,
+  probeUpdateRate: params.particleProbeUpdateRate,
   ambientLight: params.particleAmbientLight,
   hemiLight: params.particleHemiLight,
   keyLight: params.particleKeyLight,
@@ -96,11 +116,20 @@ sourceManager.setParticleControls({
   envIntensity: params.particleEnvIntensity
 });
 sourceManager.setParticleColorPreset(params.particleColorPreset);
+sourceManager.setParticlePaletteControls({
+  mode: params.particlePaletteMode,
+  distance: params.particleHueDistance,
+  count: params.particlePaletteCount,
+  saturation: params.particlePaletteSaturation,
+  lightness: params.particlePaletteLightness
+});
 kaleidoscope.uniforms.uExposure.value = params.exposure;
 kaleidoscope.uniforms.uGamma.value = params.gamma;
+kaleidoscope.uniforms.uPan.value.set(params.panX, params.panY);
 kaleidoscope.uniforms.uBloomStrength.value = params.bloomStrength;
 kaleidoscope.uniforms.uChromaticAberration.value = params.chromaticAberration;
 kaleidoscope.uniforms.uSparkleIntensity.value = params.sparkleIntensity;
+kaleidoscope.uniforms.uSparkleThreshold.value = params.sparkleThreshold;
 
 function applyLightingPreset(presetName) {
   if (presetName === "studioBright") {
@@ -115,6 +144,7 @@ function applyLightingPreset(presetName) {
     params.bloomStrength = 0.42;
     params.chromaticAberration = 0.0006;
     params.sparkleIntensity = 0.2;
+    params.sparkleThreshold = 0.5;
   } else if (presetName === "dramatic") {
     params.particleAmbientLight = 0.45;
     params.particleHemiLight = 0.7;
@@ -126,6 +156,7 @@ function applyLightingPreset(presetName) {
     params.bloomStrength = 0.2;
     params.chromaticAberration = 0.0006;
     params.sparkleIntensity = 0.22;
+    params.sparkleThreshold = 0.6;
   } else if (presetName === "neon") {
     params.particleAmbientLight = 1.0;
     params.particleHemiLight = 1.35;
@@ -137,6 +168,7 @@ function applyLightingPreset(presetName) {
     params.bloomStrength = 0.52;
     params.chromaticAberration = 0.0018;
     params.sparkleIntensity = 0.38;
+    params.sparkleThreshold = 0.46;
   }
 
   kaleidoscope.uniforms.uExposure.value = params.exposure;
@@ -144,6 +176,7 @@ function applyLightingPreset(presetName) {
   kaleidoscope.uniforms.uBloomStrength.value = params.bloomStrength;
   kaleidoscope.uniforms.uChromaticAberration.value = params.chromaticAberration;
   kaleidoscope.uniforms.uSparkleIntensity.value = params.sparkleIntensity;
+  kaleidoscope.uniforms.uSparkleThreshold.value = params.sparkleThreshold;
 
   sourceManager.setParticleControls({
     ambientLight: params.particleAmbientLight,
@@ -181,6 +214,13 @@ const gui = createControls({
       ior: params.particleIor,
       thickness: params.particleThickness,
       roughness: params.particleRoughness,
+      facetSharpness: params.particleFacetSharpness,
+      microRoughness: params.particleMicroRoughness,
+      clearcoatBoost: params.particleClearcoatBoost,
+      scratchStrength: params.particleScratchStrength,
+      localProbeMix: params.particleLocalProbeMix,
+      probeIntensity: params.particleProbeIntensity,
+      probeUpdateRate: params.particleProbeUpdateRate,
       ambientLight: params.particleAmbientLight,
       hemiLight: params.particleHemiLight,
       keyLight: params.particleKeyLight,
@@ -192,8 +232,14 @@ const gui = createControls({
   onParticleCountChange: (count) => {
     sourceManager.setParticleCount(count);
   },
-  onParticleColorPresetChange: (preset) => {
-    sourceManager.setParticleColorPreset(preset);
+  onParticlePaletteChange: () => {
+    sourceManager.setParticlePaletteControls({
+      mode: params.particlePaletteMode,
+      distance: params.particleHueDistance,
+      count: params.particlePaletteCount,
+      saturation: params.particlePaletteSaturation,
+      lightness: params.particlePaletteLightness
+    });
   },
   onReseedParticles: () => {
     sourceManager.reseedParticles();
@@ -206,9 +252,9 @@ const gui = createControls({
       await sourceManager.setMode(nextMode);
       kaleidoscope.setSourceTexture(sourceManager.getCurrentTexture());
     } catch (error) {
-      params.sourceType = "noise";
-      setStatus(error.message ?? "Could not switch source mode.");
-      await sourceManager.setMode("noise");
+      params.sourceType = "particles";
+      setStatus(error.message ?? "Could not switch source.");
+      await sourceManager.setMode("particles");
       kaleidoscope.setSourceTexture(sourceManager.getCurrentTexture());
     }
   }
@@ -238,7 +284,19 @@ function animate() {
 
   rafId = window.requestAnimationFrame(animate);
 }
-animate();
+
+async function initSourceAndAnimate() {
+  try {
+    await sourceManager.setMode(params.sourceType);
+  } catch (error) {
+    params.sourceType = "particles";
+    setStatus(error.message ?? "Could not set initial source.");
+    await sourceManager.setMode("particles");
+  }
+  kaleidoscope.setSourceTexture(sourceManager.getCurrentTexture());
+  animate();
+}
+initSourceAndAnimate();
 
 function cleanup() {
   window.cancelAnimationFrame(rafId);

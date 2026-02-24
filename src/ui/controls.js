@@ -7,7 +7,7 @@ export function createControls({
   onParticleControlsChange,
   onApplyLightingPreset,
   onParticleCountChange,
-  onParticleColorPresetChange,
+  onParticlePaletteChange,
   onReseedParticles,
   onShuffleParticleColors,
   uniforms
@@ -31,7 +31,7 @@ export function createControls({
   mirror.open();
 
   const source = gui.addFolder("Source");
-  source.add(params, "sourceType", SOURCE_TYPES).name("type").onChange(async (nextMode) => {
+  source.add(params, "sourceType", SOURCE_TYPES).name("mode").onChange(async (nextMode) => {
     await onSourceChange(nextMode);
   });
 
@@ -39,8 +39,24 @@ export function createControls({
   particles.add(params, "particleCount", 20, 600, 1).name("count").onChange((v) => {
     onParticleCountChange(v);
   });
-  particles.add(params, "particleColorPreset", ["vibrant", "cool", "warm", "mono"]).name("palette").onChange((v) => {
-    onParticleColorPresetChange(v);
+  particles.add(
+    params,
+    "particlePaletteMode",
+    ["even", "analogous", "complementary", "splitComplementary", "triadic", "tetradic", "square"]
+  ).name("palette").onChange(() => {
+    onParticlePaletteChange();
+  });
+  particles.add(params, "particleHueDistance", 5, 180, 1).name("hue distance").onChange(() => {
+    onParticlePaletteChange();
+  });
+  particles.add(params, "particlePaletteCount", 2, 24, 1).name("palette count").onChange(() => {
+    onParticlePaletteChange();
+  });
+  particles.add(params, "particlePaletteSaturation", 0.0, 1.0, 0.001).name("palette sat").onChange(() => {
+    onParticlePaletteChange();
+  });
+  particles.add(params, "particlePaletteLightness", 0.0, 1.0, 0.001).name("palette light").onChange(() => {
+    onParticlePaletteChange();
   });
   particles.add(params, "particleBeadMix", 0.0, 1.0, 0.001).name("bead mix").onChange(() => {
     onParticleControlsChange();
@@ -79,6 +95,27 @@ export function createControls({
     onParticleControlsChange();
   });
   particles.add(params, "particleRoughness", 0.0, 1.0, 0.001).name("roughness").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleFacetSharpness", 0.0, 1.0, 0.001).name("facet sharpness").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleMicroRoughness", 0.0, 1.0, 0.001).name("micro roughness").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleClearcoatBoost", 0.2, 2.0, 0.001).name("clearcoat boost").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleScratchStrength", 0.0, 1.0, 0.001).name("scratch").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleLocalProbeMix", 0.0, 1.0, 0.001).name("local probe mix").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleProbeIntensity", 0.0, 4.0, 0.001).name("probe intensity").onChange(() => {
+    onParticleControlsChange();
+  });
+  particles.add(params, "particleProbeUpdateRate", 1, 20, 1).name("probe update rate").onChange(() => {
     onParticleControlsChange();
   });
   particles.add(params, "particleAmbientLight", 0.0, 4.0, 0.001).name("ambient light").onChange(() => {
@@ -168,6 +205,9 @@ export function createControls({
   });
   optical.add(params, "sparkleIntensity", 0.0, 1.5, 0.001).name("sparkle").onChange((v) => {
     uniforms.uSparkleIntensity.value = v;
+  });
+  optical.add(params, "sparkleThreshold", 0.0, 0.95, 0.001).name("sparkle threshold").onChange((v) => {
+    uniforms.uSparkleThreshold.value = v;
   });
   optical.open();
 

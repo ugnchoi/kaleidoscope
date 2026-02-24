@@ -3,11 +3,15 @@ import * as THREE from "three";
 const MAX_INSTANCES = 1600;
 const DEFAULT_RT_SIZE = 1024;
 
-const COLOR_PRESETS = {
-  vibrant: ["#22d3ee", "#f97316", "#e879f9", "#22c55e", "#fde047"],
-  cool: ["#60a5fa", "#22d3ee", "#a78bfa", "#2dd4bf", "#c4b5fd"],
-  warm: ["#fb7185", "#f97316", "#f59e0b", "#f43f5e", "#fca5a5"],
-  mono: ["#f8fafc", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b"]
+const GENERATED_PALETTE_PRESET = "seededEven";
+const PALETTE_MODES = {
+  EVEN: "even",
+  ANALOGOUS: "analogous",
+  COMPLEMENTARY: "complementary",
+  SPLIT_COMPLEMENTARY: "splitComplementary",
+  TRIADIC: "triadic",
+  TETRADIC: "tetradic",
+  SQUARE: "square"
 };
 
 function mulberry32(seed) {
@@ -50,8 +54,16 @@ export class CrystalChamberSource {
     this.renderTarget.texture.wrapS = THREE.RepeatWrapping;
     this.renderTarget.texture.wrapT = THREE.RepeatWrapping;
 
-    this.paletteName = "vibrant";
-    this.palette = COLOR_PRESETS[this.paletteName].map((c) => new THREE.Color(c));
+    this.paletteName = GENERATED_PALETTE_PRESET;
+    this.generatedPaletteConfig = {
+      mode: PALETTE_MODES.EVEN,
+      distance: 30,
+      count: 12,
+      saturation: 0.82,
+      lightness: 0.56,
+      baseHue: Math.random() * 360
+    };
+    this.palette = this.buildGeneratedPalette();
 
     this.layout = {
       count: 220,
@@ -75,6 +87,18 @@ export class CrystalChamberSource {
       thickness: 2.0,
       roughness: 0.06
     };
+    this.realismControls = {
+      facetSharpness: 0.62,
+      microRoughness: 0.14,
+      clearcoatBoost: 1.0,
+      scratchStrength: 0.12
+    };
+    this.reflectionControls = {
+      localProbeMix: 0.72,
+      probeIntensity: 1.0,
+      probeUpdateRate: 3,
+      probeResolution: 192
+    };
     this.lightingControls = {
       ambient: 1.35,
       hemi: 2.15,
@@ -95,6 +119,10 @@ export class CrystalChamberSource {
     this.pmremGenerator = null;
     this.envSourceTexture = null;
     this.pmremRenderTarget = null;
+    this.localProbeRenderTarget = null;
+    this.localProbeCamera = null;
+    this.frameIndex = 0;
+    this.forceProbeUpdate = true;
 
     this.familyCounts = {
       bead: 0,
@@ -106,9 +134,11 @@ export class CrystalChamberSource {
     this.scene.add(this.group);
 
     this.addLighting();
+    this.createLocalProbe();
     this.createMeshes();
     this.reseed();
     this.needsRender = true;
+    this.forceProbeUpdate = true;
   }
 
   addLighting() {
@@ -197,6 +227,48 @@ export class CrystalChamberSource {
     });
   }
 
+  createLocalProbe() {
+    const res = Math.max(64, Math.min(256, Math.floor(this.reflectionControls.probeResolution)));
+    this.localProbeRenderTarget = new THREE.WebGLCubeRenderTarget(res, {
+      type: THREE.HalfFloatType,
+      colorSpace: THREE.SRGBColorSpace
+    });
+    this.localProbeCamera = new THREE.CubeCamera(0.05, 25, this.localProbeRenderTarget);
+    this.localProbeCamera.position.set(0, 0, 0);
+    this.scene.add(this.localProbeCamera);
+  }
+
+  updateMaterialLook() {
+    const baseRough = clamp01(this.materialControls.roughness);
+    const facet = clamp01(this.realismControls.facetSharpness);
+    const micro = clamp01(this.realismControls.microRoughness);
+    const clearBoost = Math.max(0.2, Math.min(2.0, this.realismControls.clearcoatBoost));
+    const scratch = clamp01(this.realismControls.scratchStrength);
+    const probeMix = clamp01(this.reflectionControls.localProbeMix);
+    const probeIntensity = Math.max(0.0, Math.min(4.0, this.reflectionControls.probeIntensity));
+    const envIntensity = this.lightingControls.envIntensity;
+    const reflectionIntensity = envIntensity * probeIntensity * probeMix;
+
+    const familySettings = {
+      bead: { roughMul: 1.05 - 0.22 * facet, clearMul: 0.78 },
+      diamond: { roughMul: 0.82 - 0.42 * facet, clearMul: 1.0 },
+      shard: { roughMul: 0.92 - 0.28 * facet, clearMul: 0.92 }
+    };
+
+    for (const [family, material] of Object.entries(this.materials)) {
+      const settings = familySettings[family];
+      material.transmission = this.materialControls.transmission;
+      material.ior = this.materialControls.ior;
+      material.thickness = this.materialControls.thickness;
+      material.roughness = clamp01(baseRough * settings.roughMul + micro * 0.22 + scratch * 0.12);
+      material.clearcoat = clamp01((0.62 + 0.3 * facet) * clearBoost * settings.clearMul);
+      material.clearcoatRoughness = clamp01(0.03 + micro * 0.08 + scratch * 0.28);
+      material.envMap = probeMix > 0.001 && this.localProbeRenderTarget ? this.localProbeRenderTarget.texture : null;
+      material.envMapIntensity = probeMix > 0.001 ? reflectionIntensity : envIntensity;
+      material.needsUpdate = true;
+    }
+  }
+
   createMeshes() {
     const beadGeo = new THREE.SphereGeometry(1, 20, 20);
     const diamondGeo = new THREE.OctahedronGeometry(1, 0);
@@ -220,6 +292,7 @@ export class CrystalChamberSource {
       mesh.frustumCulled = false;
       this.group.add(mesh);
     }
+    this.updateMaterialLook();
   }
 
   getTexture() {
@@ -235,6 +308,7 @@ export class CrystalChamberSource {
     this.rtSize = next;
     this.renderTarget.setSize(next, next);
     this.needsRender = true;
+    this.forceProbeUpdate = true;
   }
 
   setParticleCount(count) {
@@ -272,14 +346,27 @@ export class CrystalChamberSource {
     if (typeof thickness === "number") this.materialControls.thickness = Math.max(0.01, Math.min(5.0, thickness));
     if (typeof roughness === "number") this.materialControls.roughness = clamp01(roughness);
 
-    for (const material of Object.values(this.materials)) {
-      material.transmission = this.materialControls.transmission;
-      material.ior = this.materialControls.ior;
-      material.thickness = this.materialControls.thickness;
-      material.roughness = this.materialControls.roughness;
-      material.needsUpdate = true;
-    }
+    this.updateMaterialLook();
     this.needsRender = true;
+    this.forceProbeUpdate = true;
+  }
+
+  setRealismControls({ facetSharpness, microRoughness, clearcoatBoost, scratchStrength } = {}) {
+    if (typeof facetSharpness === "number") this.realismControls.facetSharpness = clamp01(facetSharpness);
+    if (typeof microRoughness === "number") this.realismControls.microRoughness = clamp01(microRoughness);
+    if (typeof clearcoatBoost === "number") this.realismControls.clearcoatBoost = Math.max(0.2, Math.min(2.0, clearcoatBoost));
+    if (typeof scratchStrength === "number") this.realismControls.scratchStrength = clamp01(scratchStrength);
+    this.updateMaterialLook();
+    this.needsRender = true;
+  }
+
+  setReflectionControls({ localProbeMix, probeIntensity, probeUpdateRate } = {}) {
+    if (typeof localProbeMix === "number") this.reflectionControls.localProbeMix = clamp01(localProbeMix);
+    if (typeof probeIntensity === "number") this.reflectionControls.probeIntensity = Math.max(0.0, Math.min(4.0, probeIntensity));
+    if (typeof probeUpdateRate === "number") this.reflectionControls.probeUpdateRate = Math.max(1, Math.min(20, Math.floor(probeUpdateRate)));
+    this.updateMaterialLook();
+    this.needsRender = true;
+    this.forceProbeUpdate = true;
   }
 
   setLightingControls({ ambient, hemi, key, fill, background, envIntensity } = {}) {
@@ -294,22 +381,96 @@ export class CrystalChamberSource {
     this.hemiLight.intensity = this.lightingControls.hemi;
     this.keyLight.intensity = this.lightingControls.key;
     this.fillLight.intensity = this.lightingControls.fill;
-    for (const material of Object.values(this.materials)) {
-      material.envMapIntensity = this.lightingControls.envIntensity;
-      material.needsUpdate = true;
-    }
+    this.updateMaterialLook();
     this.updateBackgroundColor();
     this.needsRender = true;
+    this.forceProbeUpdate = true;
   }
 
   setColorPreset(name) {
-    const next = COLOR_PRESETS[name] ? name : "vibrant";
-    this.paletteName = next;
-    this.palette = COLOR_PRESETS[next].map((c) => new THREE.Color(c));
+    this.paletteName = GENERATED_PALETTE_PRESET;
+    if (name !== GENERATED_PALETTE_PRESET) {
+      // Backward-compat: ignore removed static presets and keep generated mode.
+    }
     this.shuffleColors();
   }
 
+  setGeneratedPaletteControls({ mode, distance, count, saturation, lightness } = {}) {
+    if (typeof mode === "string") {
+      this.generatedPaletteConfig.mode = mode;
+    }
+    if (typeof distance === "number") {
+      this.generatedPaletteConfig.distance = Math.max(5, Math.min(180, distance));
+    }
+    if (typeof count === "number") {
+      this.generatedPaletteConfig.count = Math.max(2, Math.min(24, Math.floor(count)));
+    }
+    if (typeof saturation === "number") {
+      this.generatedPaletteConfig.saturation = clamp01(saturation);
+    }
+    if (typeof lightness === "number") {
+      this.generatedPaletteConfig.lightness = clamp01(lightness);
+    }
+    this.palette = this.buildGeneratedPalette();
+    this.recolorFromPalette();
+  }
+
   shuffleColors() {
+    if (this.paletteName === GENERATED_PALETTE_PRESET) {
+      // Pick a new random seed hue and regenerate evenly spaced hues.
+      this.generatedPaletteConfig.baseHue = Math.random() * 360;
+      this.palette = this.buildGeneratedPalette();
+    }
+    this.recolorFromPalette();
+  }
+
+  buildGeneratedPalette() {
+    const colors = [];
+    const { mode, distance, count, saturation, lightness, baseHue } = this.generatedPaletteConfig;
+    const safeDistance = Math.max(5, Math.min(180, distance));
+    const safeCount = Math.max(2, Math.floor(count));
+    let hueOffsets = [];
+
+    switch (mode) {
+      case PALETTE_MODES.ANALOGOUS:
+        hueOffsets = [-safeDistance, 0, safeDistance];
+        break;
+      case PALETTE_MODES.COMPLEMENTARY:
+        hueOffsets = [0, 180];
+        break;
+      case PALETTE_MODES.SPLIT_COMPLEMENTARY:
+        hueOffsets = [0, 180 - safeDistance, 180 + safeDistance];
+        break;
+      case PALETTE_MODES.TRIADIC:
+        hueOffsets = [0, 120, 240];
+        break;
+      case PALETTE_MODES.TETRADIC:
+        hueOffsets = [0, safeDistance, 180, 180 + safeDistance];
+        break;
+      case PALETTE_MODES.SQUARE:
+        hueOffsets = [0, 90, 180, 270];
+        break;
+      case PALETTE_MODES.EVEN:
+      default:
+        for (let i = 0; i < safeCount; i += 1) {
+          hueOffsets.push((360 / safeCount) * i);
+        }
+        break;
+    }
+
+    for (const offset of hueOffsets) {
+      const h = (((baseHue + offset) % 360 + 360) % 360) / 360;
+      const c = new THREE.Color();
+      c.setHSL(h, saturation, lightness);
+      colors.push(c);
+    }
+    return colors;
+  }
+
+  recolorFromPalette() {
+    if (!this.baseParticles) {
+      return;
+    }
     const random = mulberry32(this.seed ^ 0x9e3779b1);
     for (const p of this.baseParticles) {
       p.color = this.sampleColor(random);
@@ -415,13 +576,22 @@ export class CrystalChamberSource {
     }
 
     this.needsRender = true;
+    this.forceProbeUpdate = true;
   }
 
   render(renderer) {
-    if (!this.needsRender) {
+    if (!this.needsRender && !this.forceProbeUpdate) {
       return;
     }
     this.ensureEnvironment(renderer);
+
+    this.frameIndex += 1;
+    const shouldRefreshProbe = this.forceProbeUpdate || this.frameIndex % this.reflectionControls.probeUpdateRate === 0;
+    if (shouldRefreshProbe && this.localProbeCamera) {
+      this.localProbeCamera.position.set(this.layout.offsetX, this.layout.offsetY, 0.0);
+      this.localProbeCamera.update(renderer, this.scene);
+      this.forceProbeUpdate = false;
+    }
 
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
@@ -456,6 +626,10 @@ export class CrystalChamberSource {
     if (this.pmremGenerator) {
       this.pmremGenerator.dispose();
       this.pmremGenerator = null;
+    }
+    if (this.localProbeRenderTarget) {
+      this.localProbeRenderTarget.dispose();
+      this.localProbeRenderTarget = null;
     }
     this.renderTarget.dispose();
   }

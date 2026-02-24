@@ -1,23 +1,13 @@
 import * as THREE from "three";
 import { CrystalChamberSource } from "./CrystalChamberSource";
 
-export const SOURCE_TYPES = ["noise", "particles", "image", "camera"];
+export const SOURCE_TYPES = ["particles", "image"];
 
 export class SourceManager {
   constructor({ onStatus } = {}) {
     this.onStatus = onStatus ?? (() => {});
-    this.mode = "noise";
+    this.mode = "particles";
     this.size = 1024;
-
-    this.noiseCanvas = document.createElement("canvas");
-    this.noiseCanvas.width = this.size;
-    this.noiseCanvas.height = this.size;
-    this.noiseCtx = this.noiseCanvas.getContext("2d", { willReadFrequently: false });
-
-    this.noiseTexture = new THREE.CanvasTexture(this.noiseCanvas);
-    this.noiseTexture.colorSpace = THREE.SRGBColorSpace;
-    this.noiseTexture.wrapS = THREE.RepeatWrapping;
-    this.noiseTexture.wrapT = THREE.RepeatWrapping;
 
     this.crystalSource = new CrystalChamberSource(this.size);
 
@@ -25,10 +15,6 @@ export class SourceManager {
     this.imageTexture.colorSpace = THREE.SRGBColorSpace;
     this.imageTexture.wrapS = THREE.RepeatWrapping;
     this.imageTexture.wrapT = THREE.RepeatWrapping;
-
-    this.video = null;
-    this.videoTexture = null;
-    this.cameraStream = null;
 
     this.particleConfig = {
       count: 220,
@@ -38,7 +24,12 @@ export class SourceManager {
       offsetY: 0,
       minSize: 0.03,
       maxSize: 0.13,
-      colorPreset: "vibrant",
+      colorPreset: "seededEven",
+      paletteMode: "even",
+      paletteDistance: 30,
+      paletteCount: 12,
+      paletteSaturation: 0.82,
+      paletteLightness: 0.56,
       beadMix: 0.4,
       diamondMix: 0.35,
       shardMix: 0.25,
@@ -46,6 +37,13 @@ export class SourceManager {
       ior: 1.48,
       thickness: 2.0,
       roughness: 0.06,
+      facetSharpness: 0.62,
+      microRoughness: 0.14,
+      clearcoatBoost: 1.0,
+      scratchStrength: 0.12,
+      localProbeMix: 0.72,
+      probeIntensity: 1.0,
+      probeUpdateRate: 3,
       ambientLight: 1.1,
       hemiLight: 1.7,
       keyLight: 3.2,
@@ -56,6 +54,13 @@ export class SourceManager {
 
     this.crystalSource.setParticleCount(this.particleConfig.count);
     this.crystalSource.setColorPreset(this.particleConfig.colorPreset);
+    this.crystalSource.setGeneratedPaletteControls({
+      mode: this.particleConfig.paletteMode,
+      distance: this.particleConfig.paletteDistance,
+      count: this.particleConfig.paletteCount,
+      saturation: this.particleConfig.paletteSaturation,
+      lightness: this.particleConfig.paletteLightness
+    });
     this.crystalSource.setLayoutControls({
       spread: this.particleConfig.spread,
       rotation: this.particleConfig.rotation,
@@ -75,6 +80,17 @@ export class SourceManager {
       thickness: this.particleConfig.thickness,
       roughness: this.particleConfig.roughness
     });
+    this.crystalSource.setRealismControls({
+      facetSharpness: this.particleConfig.facetSharpness,
+      microRoughness: this.particleConfig.microRoughness,
+      clearcoatBoost: this.particleConfig.clearcoatBoost,
+      scratchStrength: this.particleConfig.scratchStrength
+    });
+    this.crystalSource.setReflectionControls({
+      localProbeMix: this.particleConfig.localProbeMix,
+      probeIntensity: this.particleConfig.probeIntensity,
+      probeUpdateRate: this.particleConfig.probeUpdateRate
+    });
     this.crystalSource.setLightingControls({
       ambient: this.particleConfig.ambientLight,
       hemi: this.particleConfig.hemiLight,
@@ -83,95 +99,35 @@ export class SourceManager {
       background: this.particleConfig.chamberBackground,
       envIntensity: this.particleConfig.envIntensity
     });
-    this.updateNoise(0);
   }
 
   getCurrentTexture() {
-    switch (this.mode) {
-      case "image":
-        return this.imageTexture;
-      case "camera":
-        return this.videoTexture ?? this.noiseTexture;
-      case "particles":
-        return this.crystalSource.getTexture();
-      case "noise":
-      default:
-        return this.noiseTexture;
+    if (this.mode === "image") {
+      return this.imageTexture;
     }
+    return this.crystalSource.getTexture();
   }
 
   async setMode(nextMode) {
     if (!SOURCE_TYPES.includes(nextMode)) {
-      throw new Error(`Unsupported source mode: ${nextMode}`);
+      throw new Error(`Unsupported source: ${nextMode}`);
     }
     if (nextMode === this.mode) {
       return;
     }
 
-    if (nextMode === "camera") {
-      await this.enableCamera();
-      this.mode = "camera";
-      this.onStatus("Camera source enabled.");
-      return;
-    }
-
-    if (this.mode === "camera") {
-      this.disableCamera();
-    }
-
     this.mode = nextMode;
     if (nextMode === "image") {
-      this.onStatus("Using static image source.");
+      this.onStatus("Source: image.");
       return;
     }
-    if (nextMode === "particles") {
-      this.onStatus("Using particle chamber source.");
-      return;
-    }
-    this.onStatus("Using animated noise source.");
+    this.onStatus("Source: particles.");
   }
 
   update(timeSeconds, renderer) {
-    if (this.mode === "noise") {
-      this.updateNoise(timeSeconds);
-    }
     if (this.mode === "particles" && renderer) {
       this.crystalSource.render(renderer);
     }
-    if (this.mode === "camera" && this.videoTexture) {
-      this.videoTexture.needsUpdate = true;
-    }
-  }
-
-  updateNoise(timeSeconds) {
-    const w = this.noiseCanvas.width;
-    const h = this.noiseCanvas.height;
-    const imageData = this.noiseCtx.createImageData(w, h);
-    const data = imageData.data;
-
-    for (let y = 0; y < h; y += 1) {
-      for (let x = 0; x < w; x += 1) {
-        const i = (y * w + x) * 4;
-        const nx = x / w;
-        const ny = y / h;
-
-        const a = Math.sin((nx * 15.0 + timeSeconds * 0.9) * Math.PI * 2.0);
-        const b = Math.cos((ny * 18.0 - timeSeconds * 0.7) * Math.PI * 2.0);
-        const c = Math.sin(((nx + ny) * 10.0 + timeSeconds * 0.3) * Math.PI * 2.0);
-
-        const r = Math.floor((0.5 + 0.5 * a) * 255);
-        const g = Math.floor((0.5 + 0.5 * b) * 255);
-        const bl = Math.floor((0.5 + 0.5 * c) * 255);
-
-        data[i] = r;
-        data[i + 1] = g;
-        data[i + 2] = bl;
-        data[i + 3] = 255;
-      }
-    }
-
-    this.noiseCtx.putImageData(imageData, 0, 0);
-    this.noiseTexture.needsUpdate = true;
   }
 
   setParticleControls({
@@ -188,6 +144,13 @@ export class SourceManager {
     ior,
     thickness,
     roughness,
+    facetSharpness,
+    microRoughness,
+    clearcoatBoost,
+    scratchStrength,
+    localProbeMix,
+    probeIntensity,
+    probeUpdateRate,
     ambientLight,
     hemiLight,
     keyLight,
@@ -234,6 +197,27 @@ export class SourceManager {
     if (typeof roughness === "number") {
       this.particleConfig.roughness = roughness;
     }
+    if (typeof facetSharpness === "number") {
+      this.particleConfig.facetSharpness = facetSharpness;
+    }
+    if (typeof microRoughness === "number") {
+      this.particleConfig.microRoughness = microRoughness;
+    }
+    if (typeof clearcoatBoost === "number") {
+      this.particleConfig.clearcoatBoost = clearcoatBoost;
+    }
+    if (typeof scratchStrength === "number") {
+      this.particleConfig.scratchStrength = scratchStrength;
+    }
+    if (typeof localProbeMix === "number") {
+      this.particleConfig.localProbeMix = localProbeMix;
+    }
+    if (typeof probeIntensity === "number") {
+      this.particleConfig.probeIntensity = probeIntensity;
+    }
+    if (typeof probeUpdateRate === "number") {
+      this.particleConfig.probeUpdateRate = probeUpdateRate;
+    }
     if (typeof ambientLight === "number") {
       this.particleConfig.ambientLight = ambientLight;
     }
@@ -271,6 +255,17 @@ export class SourceManager {
       thickness: this.particleConfig.thickness,
       roughness: this.particleConfig.roughness
     });
+    this.crystalSource.setRealismControls({
+      facetSharpness: this.particleConfig.facetSharpness,
+      microRoughness: this.particleConfig.microRoughness,
+      clearcoatBoost: this.particleConfig.clearcoatBoost,
+      scratchStrength: this.particleConfig.scratchStrength
+    });
+    this.crystalSource.setReflectionControls({
+      localProbeMix: this.particleConfig.localProbeMix,
+      probeIntensity: this.particleConfig.probeIntensity,
+      probeUpdateRate: this.particleConfig.probeUpdateRate
+    });
     this.crystalSource.setLightingControls({
       ambient: this.particleConfig.ambientLight,
       hemi: this.particleConfig.hemiLight,
@@ -292,8 +287,33 @@ export class SourceManager {
   }
 
   setParticleColorPreset(preset) {
-    this.particleConfig.colorPreset = preset;
-    this.crystalSource.setColorPreset(preset);
+    this.particleConfig.colorPreset = "seededEven";
+    this.crystalSource.setColorPreset("seededEven");
+  }
+
+  setParticlePaletteControls({ mode, distance, count, saturation, lightness } = {}) {
+    if (typeof mode === "string") {
+      this.particleConfig.paletteMode = mode;
+    }
+    if (typeof distance === "number") {
+      this.particleConfig.paletteDistance = distance;
+    }
+    if (typeof count === "number") {
+      this.particleConfig.paletteCount = count;
+    }
+    if (typeof saturation === "number") {
+      this.particleConfig.paletteSaturation = saturation;
+    }
+    if (typeof lightness === "number") {
+      this.particleConfig.paletteLightness = lightness;
+    }
+    this.crystalSource.setGeneratedPaletteControls({
+      mode: this.particleConfig.paletteMode,
+      distance: this.particleConfig.paletteDistance,
+      count: this.particleConfig.paletteCount,
+      saturation: this.particleConfig.paletteSaturation,
+      lightness: this.particleConfig.paletteLightness
+    });
   }
 
   shuffleParticleColors() {
@@ -304,68 +324,7 @@ export class SourceManager {
     this.crystalSource.setViewportSize(width, height);
   }
 
-  async enableCamera() {
-    if (this.cameraStream && this.video && this.videoTexture) {
-      return;
-    }
-
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Camera not supported by this browser.");
-    }
-
-    try {
-      this.cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "environment",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: false
-      });
-
-      this.video = document.createElement("video");
-      this.video.autoplay = true;
-      this.video.muted = true;
-      this.video.playsInline = true;
-      this.video.srcObject = this.cameraStream;
-
-      await this.video.play();
-
-      this.videoTexture = new THREE.VideoTexture(this.video);
-      this.videoTexture.colorSpace = THREE.SRGBColorSpace;
-      this.videoTexture.minFilter = THREE.LinearFilter;
-      this.videoTexture.magFilter = THREE.LinearFilter;
-      this.videoTexture.wrapS = THREE.RepeatWrapping;
-      this.videoTexture.wrapT = THREE.RepeatWrapping;
-    } catch (error) {
-      this.disableCamera();
-      throw new Error(`Could not access camera: ${error.message}`);
-    }
-  }
-
-  disableCamera() {
-    if (this.videoTexture) {
-      this.videoTexture.dispose();
-      this.videoTexture = null;
-    }
-
-    if (this.video) {
-      this.video.pause();
-      this.video.srcObject = null;
-      this.video = null;
-    }
-
-    if (this.cameraStream) {
-      for (const track of this.cameraStream.getTracks()) {
-        track.stop();
-      }
-      this.cameraStream = null;
-    }
-  }
-
   dispose() {
-    this.disableCamera();
-    this.noiseTexture.dispose();
     this.crystalSource.dispose();
     this.imageTexture.dispose();
   }

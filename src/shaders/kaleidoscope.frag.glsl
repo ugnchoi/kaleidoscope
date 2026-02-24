@@ -20,6 +20,8 @@ uniform float uGamma;
 uniform float uBloomStrength;
 uniform float uChromaticAberration;
 uniform float uSparkleIntensity;
+uniform float uSparkleThreshold;
+uniform vec3 uEdgeColor;
 
 const float PI = 3.141592653589793;
 const float TAU = 6.283185307179586;
@@ -114,7 +116,8 @@ vec3 applySparkle(vec2 uv, vec3 baseColor) {
   float n = fract(sin(seed) * 43758.5453);
   float gate = smoothstep(0.88, 1.0, n);
   float luminance = dot(baseColor, vec3(0.2126, 0.7152, 0.0722));
-  float sparkle = gate * smoothstep(0.5, 1.0, luminance) * uSparkleIntensity;
+  float threshold = clamp(uSparkleThreshold, 0.0, 0.95);
+  float sparkle = gate * smoothstep(threshold, 1.0, luminance) * uSparkleIntensity;
   return baseColor + vec3(1.0) * sparkle;
 }
 
@@ -133,8 +136,8 @@ void main() {
   color = applySparkle(sourceUv, color);
 
   float innerVignette = uRadius * (1.0 - clamp(uVignetteStrength, 0.0, 1.0));
-  float vignette = 1.0 - smoothstep(innerVignette, uRadius, radial);
-  color *= vignette;
+  float vignetteMask = smoothstep(innerVignette, uRadius, radial);
+  color = mix(color, uEdgeColor, vignetteMask * clamp(uVignetteStrength * 0.9, 0.0, 1.0));
 
   // Keep output in linear space and let renderer color management handle conversion.
   color *= uExposure;
